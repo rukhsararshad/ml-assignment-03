@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Question Answering - HuggingFace + Flask</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            padding: 40px 16px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 660px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 36px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+
+        h1 { font-size: 1.6rem; margin-bottom: 6px; color: #1a1a2e; }
+        h2 { font-size: 1.2rem; margin-bottom: 16px; color: #1a1a2e; }
+
+        .subtitle {
+            font-size: 0.85rem;
+            color: #888;
+            margin-bottom: 28px;
+        }
+
+        .subtitle span {
+            background: #eef2ff;
+            color: #4f46e5;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+
+        label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #475569;
+            margin-bottom: 6px;
+        }
+
+        textarea, input[type="text"] {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1.5px solid #ddd;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.2s;
+            font-family: inherit;
+        }
+
+        textarea { height: 130px; resize: vertical; }
+        textarea:focus, input[type="text"]:focus { border-color: #4f46e5; }
+
+        .field { margin-bottom: 16px; }
+
+        button {
+            width: 100%;
+            padding: 13px;
+            background: #4f46e5;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover { background: #4338ca; }
+        button:disabled { background: #a5b4fc; cursor: not-allowed; }
+
+        button.secondary {
+            background: #f1f5f9;
+            color: #334155;
+            border: 1.5px solid #cbd5e1;
+            margin-top: 0;
+        }
+        button.secondary:hover { background: #e2e8f0; }
+
+        .answer-box {
+            margin-top: 20px;
+            padding: 18px;
+            background: #f0fdf4;
+            border: 1.5px solid #86efac;
+            border-radius: 8px;
+            display: none;
+        }
+
+        .answer-box .answer-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #16a34a;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 6px;
+        }
+
+        .answer-box .answer-text {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: #166534;
+        }
+
+        .answer-box .answer-conf {
+            font-size: 0.85rem;
+            color: #4ade80;
+            margin-top: 4px;
+        }
+
+        /* Highlight extracted answer in context */
+        #contextDisplay {
+            margin-top: 14px;
+            padding: 14px;
+            background: #f8fafc;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 0.88rem;
+            line-height: 1.7;
+            color: #334155;
+            display: none;
+        }
+
+        #contextDisplay mark {
+            background: #fef08a;
+            border-radius: 3px;
+            padding: 0 2px;
+            font-weight: 600;
+        }
+
+        .error-box {
+            margin-top: 14px;
+            padding: 12px;
+            background: #fef2f2;
+            border: 1.5px solid #fca5a5;
+            border-radius: 8px;
+            color: #991b1b;
+            display: none;
+        }
+
+        /* Evaluation */
+        #evalStatus {
+            font-size: 0.9rem;
+            color: #64748b;
+            margin-top: 16px;
+            display: none;
+        }
+
+        .progress-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.82rem;
+            color: #64748b;
+            margin-bottom: 6px;
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 10px;
+            background: #e2e8f0;
+            border-radius: 99px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #4f46e5, #818cf8);
+            border-radius: 99px;
+            transition: width 0.3s ease;
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin: 18px 0;
+        }
+
+        .metric-card {
+            background: #f8fafc;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 16px;
+            text-align: center;
+        }
+
+        .metric-card .value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #4f46e5;
+        }
+
+        .metric-card .name {
+            font-size: 0.78rem;
+            color: #94a3b8;
+            margin-top: 4px;
+            font-weight: 500;
+        }
+
+        .cm-wrapper h3 {
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 12px;
+        }
+
+        table.cm {
+            border-collapse: collapse;
+            width: 100%;
+            font-size: 0.88rem;
+        }
+
+        table.cm th, table.cm td {
+            border: 1.5px solid #e2e8f0;
+            padding: 12px 14px;
+            text-align: center;
+        }
+
+        table.cm thead th {
+            background: #f8fafc;
+            font-weight: 600;
+            color: #475569;
+        }
+
+        table.cm tbody th {
+            background: #f8fafc;
+            font-weight: 600;
+            color: #475569;
+            text-align: left;
+        }
+
+        .cell-tn, .cell-tp { background: #f0fdf4; color: #166534; font-weight: 700; font-size: 1.05rem; }
+        .cell-fp, .cell-fn { background: #fef2f2; color: #991b1b; font-weight: 600; }
+
+        .cm-legend {
+            margin-top: 10px;
+            font-size: 0.78rem;
+            color: #94a3b8;
+            line-height: 1.9;
+        }
+
+        #evalResults { display: none; }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <!-- Prediction Card -->
+    <div class="card">
+        <h1>Question Answering</h1>
+        <p class="subtitle">
+            Powered by <span>deepset/roberta-base-squad2</span> via HuggingFace
+        </p>
+
+        <div class="field">
+            <label for="contextInput">Context Paragraph</label>
+            <textarea id="contextInput" placeholder="Paste a paragraph of text here. The model will find the answer inside it..."></textarea>
+        </div>
+
+        <div class="field">
+            <label for="questionInput">Question</label>
+            <input type="text" id="questionInput" placeholder="Ask a question about the context above...">
+        </div>
+
+        <button id="predictBtn" onclick="predict()">Get Answer</button>
+
+        <div id="predictError" class="error-box"></div>
+
+        <div class="answer-box" id="answerBox">
+            <div class="answer-label">Extracted Answer</div>
+            <div class="answer-text" id="answerText"></div>
+            <div class="answer-conf" id="answerConf"></div>
+        </div>
+
+        <div id="contextDisplay"></div>
+    </div>
+
+    <!-- Evaluation Card -->
+    <div class="card">
+        <h2>Model Evaluation</h2>
+        <p class="subtitle">
+            Runs on <span>SQuAD v2 validation set (20 samples)</span> — includes unanswerable questions
+        </p>
+
+        <button class="secondary" id="evalBtn" onclick="runEvaluation()">Run Evaluation</button>
+
+        <div id="evalStatus">
+            <div class="progress-label">
+                <span id="progressText">Processing samples...</span>
+                <span id="progressPercent">0%</span>
+            </div>
+            <div class="progress-track">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+        </div>
+
+        <div id="evalError" class="error-box"></div>
+
+        <div id="evalResults">
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="value" id="emAccuracy">-</div>
+                    <div class="name">Exact Match Accuracy<br>(answerable questions)</div>
+                </div>
+                <div class="metric-card">
+                    <div class="value" id="answerabilityAccuracy">-</div>
+                    <div class="name">Answerability Accuracy<br>(all 100 samples)</div>
+                </div>
+            </div>
+
+            <div class="cm-wrapper">
+                <h3>Confusion Matrix — Answerability Detection</h3>
+                <table class="cm">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            <th>Predicted: No Answer</th>
+                            <th>Predicted: Has Answer</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th>Actual: Unanswerable</th>
+                            <td class="cell-tn" id="cell-tn">-</td>
+                            <td class="cell-fp" id="cell-fp">-</td>
+                        </tr>
+                        <tr>
+                            <th>Actual: Answerable</th>
+                            <td class="cell-fn" id="cell-fn">-</td>
+                            <td class="cell-tp" id="cell-tp">-</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="cm-legend">
+                    TN = Correctly identified as unanswerable &nbsp;|&nbsp;
+                    FP = Wrongly answered an unanswerable question<br>
+                    FN = Failed to answer an answerable question &nbsp;|&nbsp;
+                    TP = Correctly extracted an answer
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    async function predict() {
+        const context = document.getElementById("contextInput").value.trim();
+        const question = document.getElementById("questionInput").value.trim();
+        const btn = document.getElementById("predictBtn");
+        const errorDiv = document.getElementById("predictError");
+        const answerBox = document.getElementById("answerBox");
+        const contextDisplay = document.getElementById("contextDisplay");
+
+        errorDiv.style.display = "none";
+        answerBox.style.display = "none";
+        contextDisplay.style.display = "none";
+
+        if (!context || !question) {
+            errorDiv.textContent = "Please provide both a context paragraph and a question.";
+            errorDiv.style.display = "block";
+            return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = "Finding answer...";
+
+        try {
+            const response = await fetch("/predict", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ context, question })
+            });
+            const data = await response.json();
+
+            if (data.error) {
+                errorDiv.textContent = data.error;
+                errorDiv.style.display = "block";
+            } else {
+                document.getElementById("answerText").textContent = data.answer;
+                document.getElementById("answerConf").textContent =
+                    `Confidence: ${data.confidence}%`;
+                answerBox.style.display = "block";
+
+                // Highlight the extracted span in the context
+                const before = context.substring(0, data.start);
+                const answer = context.substring(data.start, data.end);
+                const after = context.substring(data.end);
+                contextDisplay.innerHTML =
+                    escapeHtml(before) +
+                    "<mark>" + escapeHtml(answer) + "</mark>" +
+                    escapeHtml(after);
+                contextDisplay.style.display = "block";
+            }
+        } catch (err) {
+            errorDiv.textContent = "Server error. Make sure Flask is running.";
+            errorDiv.style.display = "block";
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "Get Answer";
+        }
+    }
+
+    function runEvaluation() {
+        const btn = document.getElementById("evalBtn");
+        const status = document.getElementById("evalStatus");
+        const errorDiv = document.getElementById("evalError");
+        const resultsDiv = document.getElementById("evalResults");
+        const progressFill = document.getElementById("progressFill");
+        const progressPercent = document.getElementById("progressPercent");
+        const progressText = document.getElementById("progressText");
+
+        errorDiv.style.display = "none";
+        resultsDiv.style.display = "none";
+        status.style.display = "block";
+        progressFill.style.width = "0%";
+        progressPercent.textContent = "0%";
+        btn.disabled = true;
+        btn.textContent = "Evaluating...";
+
+        const source = new EventSource("/evaluate");
+
+        source.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+
+            if (data.done) {
+                // Show final results
+                source.close();
+                const cm = data.confusion_matrix.matrix;
+                document.getElementById("emAccuracy").textContent = data.exact_match_accuracy + "%";
+                document.getElementById("answerabilityAccuracy").textContent = data.answerability_accuracy + "%";
+                document.getElementById("cell-tn").textContent = cm[0][0];
+                document.getElementById("cell-fp").textContent = cm[0][1];
+                document.getElementById("cell-fn").textContent = cm[1][0];
+                document.getElementById("cell-tp").textContent = cm[1][1];
+                resultsDiv.style.display = "block";
+                status.style.display = "none";
+                btn.disabled = false;
+                btn.textContent = "Run Evaluation";
+            } else {
+                // Update progress bar
+                progressFill.style.width = data.progress + "%";
+                progressPercent.textContent = data.progress + "%";
+                progressText.textContent = `Processing sample ${data.current} of ${data.total}...`;
+            }
+        };
+
+        source.onerror = function() {
+            source.close();
+            errorDiv.textContent = "Server error. Make sure Flask is running.";
+            errorDiv.style.display = "block";
+            status.style.display = "none";
+            btn.disabled = false;
+            btn.textContent = "Run Evaluation";
+        };
+    }
+
+    function escapeHtml(text) {
+        return text
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+    }
+</script>
+</body>
+</html>
